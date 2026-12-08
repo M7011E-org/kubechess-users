@@ -1,0 +1,55 @@
+name: Build and push image
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  packages: write # needed to push to ghcr.io
+
+# one deploy at a time, so two quick pushes can't race on the gitops commit
+concurrency:
+  group: deploy-users
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ghcr.io requires lowercase names; org/repo names may contain capitals
+      - name: Set image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+
+      - uses: actions/checkout@v4
+        with:
+          repository: M7011E-org/gitops
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}
+          path: gitops
+
+      - name: Point the gitops users chart at the new image
+        working-directory: gitops
+        run: |
+          sed -i "s/^  tag: .*/  tag: \"${GITHUB_SHA}\"/" charts/users/values.yaml
+          grep -q "tag: \"${GITHUB_SHA}\"" charts/users/values.yaml # fail loudly if the line wasn't found
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "users: deploy ${GITHUB_SHA::7}" || echo "Tag already set, nothing to commit"
+          git push
