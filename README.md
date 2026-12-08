@@ -40,4 +40,4 @@ Consumes the durable queue `game.results`, messages like `{"username": "magnus",
 
 ## Deploy
 
-Pushing to `main` builds `ghcr.io/m7011e-org/kubechess-users` and bumps the image tag in `gitops/charts/users/values.yaml`; Argo CD syncs it via the app-of-apps root.
+Pushing to `main` builds `ghcr.io/m7011e-org/kubechess-users`, tagged with the commit SHA and `latest`. To deploy, set `image.tag` in `gitops/charts/users/values.yaml` to the commit SHA and push the gitops repo; Argo CD syncs it via the app-of-apps root.
